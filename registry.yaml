@@ -1,0 +1,41 @@
+# Where Lich scripts come from. The aggregator (bin/aggregate) turns this list
+# into one index.json that ;depot searches and installs from.
+#
+# Fields:
+#   id        short name, used as the source prefix (`;depot install community:foo`)
+#   repo      GitHub owner/name
+#   branch    branch to index
+#   path      directory holding the .lic files ("" for the repository root)
+#   game      gs | dr | any (default any); per-game subdirectories may override it
+#   trust     curated | community | external   (see README)
+#   manifest  URL of a published index (community-scripts's index.json or a jinx
+#             manifest.json); without one the aggregator walks the git tree and
+#             reads the headers itself
+#   maintainers  GitHub logins to contact about an external source
+#
+# Resolution order for a bare name is the order of this list.
+sources:
+  - id: scripts
+    repo: elanthia-online/scripts
+    branch: master
+    path: scripts
+    game: any
+    trust: curated
+    manifest: https://extras.repo.elanthia.online/manifest.json
+
+  - id: dr-scripts
+    repo: elanthia-online/dr-scripts
+    branch: main
+    path: ""
+    game: dr
+    trust: curated
+
+  - id: community
+    repo: elanthia-online/community-scripts
+    branch: main
+    path: scripts
+    trust: community
+    manifest: https://elanthia-online.github.io/community-scripts/index.json
+    games:                       # per-game subdirectories
+      gs: scripts/gs
+      dr: scripts/dr

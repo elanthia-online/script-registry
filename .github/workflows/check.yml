@@ -1,0 +1,27 @@
+# Pull-request check: registry.yaml is well formed and the tests pass. A PR
+# that adds a source gets a dry run of the aggregator so a typo in a repo or
+# branch name shows up before merge.
+name: check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+        with:
+          ruby-version: "4.0.10"
+      - run: ruby -Ilib test/test_aggregate.rb
+      - name: Dry run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ruby bin/aggregate "$RUNNER_TEMP/dist"

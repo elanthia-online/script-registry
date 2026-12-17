@@ -1,0 +1,23 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Builds dist/index.json (and .gz) from registry.yaml:  bin/aggregate [out dir] [registry file]
+# Uses GITHUB_TOKEN for the API when set (unauthenticated calls are limited to
+# 60 an hour; a tree walk of dr-scripts needs ~230 raw downloads, which are not
+# rate-limited the same way).
+require "fileutils"
+require "yaml"
+require_relative "../lib/registry/aggregate"
+
+root = File.expand_path("..", __dir__)
+out = File.expand_path(ARGV[0] || "dist", Dir.pwd)
+FileUtils.mkdir_p(out)
+file = ARGV[1] || "registry.yaml"
+registry = YAML.safe_load_file(File.join(root, file))
+puts "registry: #{file}"
+index = Registry::Aggregate.build(registry)
+Registry::Aggregate.write(index, out)
+index["sources"].each { |s| puts "#{s['id'].ljust(12)} #{s['trust'].ljust(10)} #{s['scripts'].to_s.rjust(5)} scripts @ #{s['commit'][0, 7]}" }
+puts "#{index['scripts'].size} scripts, #{index['collisions'].size} name collision(s)"
+index["collisions"].first(20).each { |c| puts "  #{c['game']}/#{c['name']}: #{c['sources'].join(', ')}" }
+File.open(ENV["GITHUB_STEP_SUMMARY"], "a") { |f| f.puts "#{index['scripts'].size} scripts from #{index['sources'].size} sources; #{index['collisions'].size} collisions" } if ENV["GITHUB_STEP_SUMMARY"]

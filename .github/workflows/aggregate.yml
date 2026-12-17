@@ -1,0 +1,54 @@
+# Builds index.json from registry.yaml and publishes it to GitHub Pages.
+#
+# Runs hourly, when registry.yaml or the aggregator changes on main, and when a
+# source asks for it: community-scripts' publish job starts this workflow
+# (workflow_dispatch) with an eo-review-bot token limited to Actions: write on
+# this repository, so a source can trigger a rebuild but can't change what is
+# listed here.
+name: aggregate
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  push:
+    branches: [main]
+    paths: [registry.yaml, bin/**, lib/**, .github/workflows/aggregate.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aggregate
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+        with:
+          ruby-version: "4.0.10"
+      - name: Build index.json
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # read-only; raises the API rate limit for tree walks
+        run: ruby bin/aggregate dist
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -7,7 +7,7 @@ This repository holds no scripts. `registry.yaml` names the sources; the aggrega
 run hourly, when community-scripts publishes, and when the list changes) reads each source's published manifest
 or walks its git tree, pins every entry to the commit it was indexed at, and publishes:
 
-- `https://elanthia-online.github.io/script-registry/index.json` (and `index.json.gz`)
+- `https://script-registry.elanthia.online/index.json` (and `index.json.gz`)
 
 ## Sources and trust
 

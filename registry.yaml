@@ -35,7 +35,7 @@ sources:
     branch: main
     path: scripts
     trust: community
-    manifest: https://elanthia-online.github.io/community-scripts/index.json
+    manifest: https://community-scripts.elanthia.online/index.json
     games:                       # per-game subdirectories
       gs: scripts/gs
       dr: scripts/dr

@@ -30,9 +30,11 @@ module Registry
     GAME_NAMES = { "gs" => "gs", "gs4" => "gs", "gsiv" => "gs", "gemstone" => "gs", "gemstone iv" => "gs",
                    "dr" => "dr", "dragonrealms" => "dr", "any" => "any", "all" => "any" }.freeze
     MAX_REDIRECTS = 5
-    # Bump when the way an entry is derived from a file changes, so cached
-    # entries from an older aggregator aren't reused.
-    CACHE_VERSION = 1
+    # Cached entries are reused only when they were derived by this exact
+    # aggregator: any edit to this file (header parsing, GAME_NAMES, what an
+    # entry holds) changes RULES and costs one full rehash, with no version to
+    # remember to bump.
+    RULES = Digest::SHA256.file(__FILE__).hexdigest
 
     Source = Struct.new(:id, :repo, :branch, :path, :game, :trust, :manifest, :games, :cross_game, :maintainers, keyword_init: true)
 
@@ -86,18 +88,18 @@ module Registry
       end
 
       # What decides whether a cached entry still describes a file: the
-      # source's settings and the aggregator's derivation rules.
-      def fingerprint(s)
-        Digest::SHA256.hexdigest(JSON.generate([CACHE_VERSION, s.to_h.sort]))[0, 16]
+      # source's settings and the aggregator's own code (RULES).
+      def fingerprint(s, rules: RULES)
+        Digest::SHA256.hexdigest(JSON.generate([rules, s.to_h.sort]))[0, 16]
       end
 
       # Entries from the previous index for this source, by [path, blob], when
       # they were derived under the same rules.
-      def cache_for(s, previous)
+      def cache_for(s, previous, rules: RULES)
         return {} unless previous.is_a?(Hash)
 
         meta = Array(previous["sources"]).find { |m| m["id"] == s.id }
-        return {} unless meta && meta["fingerprint"] == fingerprint(s)
+        return {} unless meta && meta["fingerprint"] == fingerprint(s, rules: rules)
 
         Array(previous["scripts"]).select { |e| e["source"] == s.id && e["blob"] && e["sha256"] }.to_h { |e| [[e["path"], e["blob"]], e] }
       end
@@ -146,8 +148,10 @@ module Registry
       # A jinx manifest describes the branch when Pages last deployed, which
       # can lag the commit being indexed. Paths and bytes therefore come from
       # the tree at that commit; the manifest supplies version, author, tags
-      # and last_commit. Its `md5` (jinx's name for a base64 SHA-1) is kept as
-      # `digest` only when it matches the indexed bytes.
+      # and last_commit. `digest` is the base64 SHA-1 of the indexed bytes,
+      # the format jinx calls `md5`, so it equals the manifest's `md5` whenever
+      # the manifest is current. It is computed, never copied, so a run that
+      # read a lagging manifest can't leave it wrong or missing.
       def from_jinx(s, sha, available, fetch, token, cache)
         blobs = tree(s, sha, fetch, token).to_h { |t| [t["path"], t] }
         available.select { |a| a["type"] == "script" && a["file"].to_s.end_with?(".lic") }.filter_map do |a|
@@ -159,15 +163,15 @@ module Registry
             warn "#{s.id}: #{path} is in the manifest but not at #{sha[0, 7]}; skipped"
             next
           end
-          if (hit = cache[[path, t["sha"]]])
+          if (hit = cache[[path, t["sha"]]]) && hit["digest"]
             sha256 = hit["sha256"]
             game = hit["game"]
-            digest = a["md5"] if hit["digest"] == a["md5"]
+            digest = hit["digest"]
           else
             bytes = fetch.call(raw_url(s, sha, path), nil)
             sha256 = Digest::SHA256.hexdigest(bytes)
             game = game_for(s, name, header(bytes)[:game])
-            digest = a["md5"] if a["md5"] == Digest::SHA1.base64digest(bytes)
+            digest = Digest::SHA1.base64digest(bytes)
           end
           entry(s, sha, name: name, path: path, game: game, version: a["version"], author: a["author"], tags: a["tags"],
                         size: t["size"], blob: t["sha"], sha256: sha256, digest: digest, last_commit: a["last_commit"])

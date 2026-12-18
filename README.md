@@ -61,8 +61,8 @@ their metadata; without one they are still listed, by file name.
 `url` points at the pinned commit, so what a client downloads is what was indexed. **Every entry has
 a `sha256` of the bytes behind its `url`**, whatever the source: `community-scripts` publishes it;
 for the others the aggregator downloads each file at the pinned commit and hashes it. `blob` (git
-blob SHA-1) and `digest` (jinx's base64 SHA-1, kept only when it matches) are there for older
-clients; check `sha256`. Fields a source does not provide are absent, not null.
+blob SHA-1, tree and jinx sources) and `digest` (the base64 SHA-1 of the indexed bytes, the format
+jinx calls `md5`; jinx sources) are there for older clients; check `sha256`. Fields a source does not provide are absent, not null.
 
 `game` is `gs`, `dr` or `any`: a per-game directory decides it; otherwise a name in the source's
 `cross_game` list is `any`; otherwise the script header's `game:`; otherwise the source's `game`.
@@ -72,7 +72,8 @@ offered to both.
 A source with a `manifest` must serve it: if it can't be fetched (redirects are followed) or parsed,
 the build fails rather than falling back to the git tree. The previous published index is a cache
 keyed by git blob, so only changed files are downloaded; `fingerprint` records the source settings
-and rules a cached entry was made under.
+and a digest of `lib/registry/aggregate.rb`, so any change to the aggregator rehashes every file once
+(about 50 s) instead of reusing entries derived by older code.
 
 ## Running it
 

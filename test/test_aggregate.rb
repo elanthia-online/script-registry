@@ -72,7 +72,7 @@ class TestAggregate < Minitest::Test
     assert_equal "b1", by["foo"]["blob"]
     assert_equal 10, by["foo"]["size"]
     assert_equal Digest::SHA1.base64digest(FOO), by["foo"]["digest"]
-    refute by["go2"].key?("digest"), "a manifest digest that doesn't match the indexed bytes is dropped"
+    assert_equal Digest::SHA1.base64digest(GO2), by["go2"]["digest"], "digest is the indexed bytes' SHA-1, not the manifest's stale md5"
     assert_equal ["t"], by["foo"]["tags"]
   end
 
@@ -84,6 +84,29 @@ class TestAggregate < Minitest::Test
     assert_equal first["scripts"].map { |e| e.values_at("name", "game", "sha256", "digest") },
                  second["scripts"].map { |e| e.values_at("name", "game", "sha256", "digest") }
     assert(second["scripts"].all? { |e| e["url"].include?("f" * 40) })
+  end
+
+  # The hourly run can land between a push and the Pages redeploy: the
+  # manifest's md5 is then stale. The next run, with the manifest caught up
+  # and every blob cached, must publish what a cold run would.
+  def test_a_lagging_manifest_leaves_nothing_behind
+    lagged = scripts_responses
+    manifest = JSON.parse(lagged["https://x/manifest.json"])
+    manifest["available"][0]["md5"] = "old-md5"
+    lagged["https://x/manifest.json"] = manifest.to_json
+    first, = build([SCRIPTS], lagged)
+    warm, = build([SCRIPTS], scripts_responses, previous: first)
+    cold, = build([SCRIPTS], scripts_responses)
+    assert_equal cold["scripts"], warm["scripts"]
+    assert_equal Digest::SHA1.base64digest(FOO), warm["scripts"].find { |e| e["name"] == "foo" }["digest"]
+  end
+
+  def test_a_change_to_the_aggregator_invalidates_the_cache
+    first, = build([SCRIPTS], scripts_responses)
+    assert_equal A.cache_for(Registry::Aggregate::Source.new(**SCRIPTS.transform_keys(&:to_sym)), first).size, 4
+    src = Registry::Aggregate::Source.new(**SCRIPTS.transform_keys(&:to_sym))
+    assert_empty A.cache_for(src, first, rules: "an edited aggregate.rb"), "entries derived by other code aren't reused"
+    assert_equal Digest::SHA256.file(File.expand_path("../lib/registry/aggregate.rb", __dir__)).hexdigest, A::RULES
   end
 
   def test_changed_blob_or_changed_rules_download_again

@@ -11,5 +11,5 @@
 ## Confirmations
 
 - [ ] The scripts carry the standard header (author, game, tags, version)
-- [ ] I understand the source is listed as `external`: EO does not review these scripts, and `;depot` says so when installing them
+- [ ] I understand the source is listed as `external`: EO does not review these scripts, and `;repository` says so when installing them
 - [ ] The repository has no secrets, credentials or character data in it

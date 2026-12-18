@@ -3,9 +3,10 @@
 
 # Builds dist/index.json (and .gz) from registry.yaml:  bin/aggregate [out dir] [registry file]
 # Uses GITHUB_TOKEN for the API when set (unauthenticated calls are limited to
-# 60 an hour; a tree walk of dr-scripts needs ~230 raw downloads, which are not
-# rate-limited the same way).
+# 60 an hour; raw downloads are not rate-limited the same way). PREVIOUS_INDEX
+# names the index (URL or file) to reuse hashes from ("" for none).
 require "fileutils"
+require "json"
 require "yaml"
 require_relative "../lib/registry/aggregate"
 
@@ -15,9 +16,23 @@ FileUtils.mkdir_p(out)
 file = ARGV[1] || "registry.yaml"
 registry = YAML.safe_load_file(File.join(root, file))
 puts "registry: #{file}"
-index = Registry::Aggregate.build(registry)
+# The last published index is a cache: files whose git blob hasn't changed
+# aren't downloaded again. Without it (first run, an outage) every file is.
+previous_url = ENV.fetch("PREVIOUS_INDEX", "https://script-registry.elanthia.online/index.json")
+previous = begin
+  if previous_url.empty? then nil
+  elsif File.file?(previous_url) then JSON.parse(File.read(previous_url))
+  else JSON.parse(Registry::Aggregate.http_get(previous_url, nil))
+  end
+rescue StandardError => e
+  warn "previous index unavailable (#{e.message[0, 120]}); hashing every file"
+  nil
+end
+index = Registry::Aggregate.build(registry, previous: previous)
 Registry::Aggregate.write(index, out)
 index["sources"].each { |s| puts "#{s['id'].ljust(12)} #{s['trust'].ljust(10)} #{s['scripts'].to_s.rjust(5)} scripts @ #{s['commit'][0, 7]}" }
 puts "#{index['scripts'].size} scripts, #{index['collisions'].size} name collision(s)"
-index["collisions"].first(20).each { |c| puts "  #{c['game']}/#{c['name']}: #{c['sources'].join(', ')}" }
+index["collisions"].each { |c| puts "  #{c['game']}/#{c['name']}: #{c['sources'].join(', ')}" }
+with = index["scripts"].count { |e| e["sha256"] }
+puts "#{with}/#{index['scripts'].size} entries have a sha256"
 File.open(ENV["GITHUB_STEP_SUMMARY"], "a") { |f| f.puts "#{index['scripts'].size} scripts from #{index['sources'].size} sources; #{index['collisions'].size} collisions" } if ENV["GITHUB_STEP_SUMMARY"]

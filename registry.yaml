@@ -1,16 +1,21 @@
 # Where Lich scripts come from. The aggregator (bin/aggregate) turns this list
-# into one index.json that ;depot searches and installs from.
+# into one index.json that ;repository (repository.lic v3) searches and installs from.
 #
 # Fields:
-#   id        short name, used as the source prefix (`;depot install community:foo`)
+#   id        short name, used as the source prefix (`;repository download community:foo`)
 #   repo      GitHub owner/name
 #   branch    branch to index
 #   path      directory holding the .lic files ("" for the repository root)
-#   game      gs | dr | any (default any); per-game subdirectories may override it
+#   game      gs | dr | any (default any): the game of a script whose header names
+#             none. A header's `game:` wins over it; per-game directories (games)
+#             win over both
+#   cross_game  script names listed for both games whatever their header says
+#             (the core scripts every Lich install runs)
 #   trust     curated | community | external   (see README)
 #   manifest  URL of a published index (community-scripts's index.json or a jinx
 #             manifest.json); without one the aggregator walks the git tree and
-#             reads the headers itself
+#             reads the headers itself. A source with a manifest fails the build
+#             when it can't be fetched; it never falls back to the tree
 #   maintainers  GitHub logins to contact about an external source
 #
 # Resolution order for a bare name is the order of this list.
@@ -19,7 +24,12 @@ sources:
     repo: elanthia-online/scripts
     branch: master
     path: scripts
-    game: any
+    # Mostly GemStone; 107 of its 241 scripts have no game: header.
+    game: gs
+    # lich-5's default_tracked list for this repository (lib/update.rb,
+    # SCRIPT_REPOS['scripts']): installed for every game. Some say
+    # "game: gemstone" in their header, so the header can't decide these.
+    cross_game: [alias, autostart, go2, jinx, log, map, repository, vars, version]
     trust: curated
     manifest: https://extras.repo.elanthia.online/manifest.json
 

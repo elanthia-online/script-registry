@@ -4,7 +4,8 @@ The list of places Lich scripts come from, and one combined `index.json` built f
 (repository.lic v3) searches and installs from that index. Design: [lich-5#1678](https://github.com/elanthia-online/lich-5/issues/1678) §5.2.
 
 This repository holds no scripts. `registry.yaml` names the sources; the aggregator (`bin/aggregate`,
-run hourly, when community-scripts publishes, and when the list changes) reads each source's published manifest
+run hourly at :17, after community-scripts or scripts publishes, and when `registry.yaml` or the
+aggregator changes) reads each source's published manifest
 or walks its git tree, pins every entry to the commit it was indexed at, and publishes:
 
 - `https://script-registry.elanthia.online/index.json` (and `index.json.gz`)
@@ -13,7 +14,7 @@ or walks its git tree, pins every entry to the commit it was indexed at, and pub
 
 | Trust | Meaning | What `;repository` does |
 |---|---|---|
-| `curated` | Reviewed by EO under the repository's own rules (`scripts`, `dr-scripts`) | Installs; wins name lookups |
+| `curated` | Reviewed by EO under the repository's own rules (`scripts`, `dr-scripts`) | Installs from `scripts`; wins name lookups. `dr-scripts` is listed and searchable, but Lich keeps it updated, so `;repository` never installs it |
 | `community` | `community-scripts`: owner updates merge after checks, new scripts are reviewed | Installs |
 | `external` | An author's own repository; EO reviews nothing after listing it | Warns, and needs `--allow-external` or a one-time opt-in per source |
 
@@ -36,6 +37,9 @@ Open a pull request that adds a block to `registry.yaml`, using the
     maintainers: [someauthor]
 ```
 
+The fields are documented at the top of `registry.yaml`, including `manifest`, `games` (per-game
+directories) and `cross_game`. `game:` is only a default: a script header's `game:` wins over it.
+
 The team checks that the repository is real, holds Lich scripts with the standard header, and is not
 obviously harmful. It does not review the scripts, now or later; `external` tells players that.
 Scripts need the header `community-scripts` describes (author, game, tags, version) to be indexed with
@@ -47,13 +51,13 @@ their metadata; without one they are still listed, by file name.
 {
   "generated": 1765900000,
   "sources": [{ "id": "scripts", "repo": "elanthia-online/scripts", "branch": "master", "trust": "curated", "commit": "<sha>", "scripts": 241, "fingerprint": "<hex>" }],
-  "collisions": [{ "name": "cartographer", "game": "gs", "sources": ["scripts", "community"] }],
+  "collisions": [{ "name": "multi", "game": "dr", "sources": ["dr-scripts", "community"] }],
   "scripts": [{
     "name": "bigshot", "source": "community", "trust": "community", "game": "gs",
     "repo": "elanthia-online/community-scripts", "commit": "<sha>", "path": "scripts/gs/bigshot.lic",
     "url": "https://raw.githubusercontent.com/elanthia-online/community-scripts/<sha>/scripts/gs/bigshot.lic",
     "version": "2.4.0", "author": "Someone", "tags": ["hunting"], "description": "...",
-    "size": 123456, "sha256": "...", "blob": "<git blob sha>", "last_commit": 1765800000, "owners": ["someone"]
+    "size": 123456, "sha256": "...", "last_commit": 1765800000, "owners": ["someone"]
   }]
 }
 ```
@@ -80,7 +84,12 @@ and a digest of `lib/registry/aggregate.rb`, so any change to the aggregator reh
 ```sh
 ruby -Ilib test/test_aggregate.rb
 GITHUB_TOKEN=... ruby bin/aggregate dist      # the token only raises the API rate limit
+PREVIOUS_INDEX="" ruby bin/aggregate dist      # without the live index as a cache: every file is hashed
+ruby bin/aggregate dist my-registry.yaml       # another registry file
 ```
+
+Every pull request also gets a dry run of the aggregator in CI (`check`),
+so a new source that can't be read shows up before it merges.
 
 ## License
 

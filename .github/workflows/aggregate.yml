@@ -1,9 +1,9 @@
 # Builds index.json from registry.yaml and publishes it to GitHub Pages.
 #
 # Runs hourly, when registry.yaml or the aggregator changes on main, and when a
-# source asks for it: community-scripts' publish job starts this workflow
-# (workflow_dispatch) with an eo-review-bot token limited to Actions: write on
-# this repository, so a source can trigger a rebuild but can't change what is
+# source asks for it: community-scripts' publish job and scripts' pages job
+# start this workflow (workflow_dispatch) with an eo-review-bot token limited
+# to Actions: write on this repository, so a source can trigger a rebuild but can't change what is
 # listed here.
 name: aggregate
 

@@ -3,9 +3,9 @@
 The list of places Lich scripts come from, and one combined `index.json` built from it. `;repository`
 (repository.lic v3) searches and installs from that index. Design: [lich-5#1678](https://github.com/elanthia-online/lich-5/issues/1678) §5.2.
 
-This repository holds no scripts. `registry.yaml` names the sources; the aggregator (`bin/aggregate`,
-run hourly at :17, after community-scripts or scripts publishes, and when `registry.yaml` or the
-aggregator changes) reads each source's published manifest
+This repository holds no scripts. `registry.yaml` names the sources; the aggregator (`bin/aggregate`)
+runs after community-scripts or scripts publishes, when `registry.yaml` or the aggregator changes, and
+on an hourly schedule that GitHub often runs hours late. It reads each source's published manifest
 or walks its git tree, pins every entry to the commit it was indexed at, and publishes:
 
 - `https://script-registry.elanthia.online/index.json` (and `index.json.gz`)
@@ -84,8 +84,8 @@ and a digest of `lib/registry/aggregate.rb`, so any change to the aggregator reh
 ```sh
 ruby -Ilib test/test_aggregate.rb
 GITHUB_TOKEN=... ruby bin/aggregate dist      # the token only raises the API rate limit
-PREVIOUS_INDEX="" ruby bin/aggregate dist      # without the live index as a cache: every file is hashed
-ruby bin/aggregate dist my-registry.yaml       # another registry file
+PREVIOUS_INDEX="" ruby bin/aggregate dist      # no cache: every tree and jinx file is downloaded and hashed
+ruby bin/aggregate dist my-registry.yaml       # another registry file, relative to the repository root
 ```
 
 Every pull request also gets a dry run of the aggregator in CI (`check`),

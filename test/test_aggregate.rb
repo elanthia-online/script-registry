@@ -3,6 +3,7 @@
 require "minitest/autorun"
 require "digest"
 require "json"
+require "yaml"
 require_relative "../lib/registry/aggregate"
 
 class TestAggregate < Minitest::Test
@@ -251,6 +252,22 @@ class TestAggregate < Minitest::Test
     flat = A::Source.new(id: "x", repo: "a/b", branch: "main", path: "", trust: "external")
     assert A.allowed_path?(flat, "foo.lic")
     refute A.allowed_path?(flat, "dir/foo.lic")
+  end
+
+  # The fixtures above copy registry.yaml's settings; this reads the real file,
+  # so dropping a directory from it (community's any/, say) fails here even
+  # while the live manifest has nothing in that directory yet
+  def test_the_real_registry_admits_every_community_directory
+    sources = YAML.safe_load_file(File.expand_path("../registry.yaml", __dir__))["sources"]
+    community = A::Source.new(**sources.find { |x| x["id"] == "community" }.transform_keys(&:to_sym))
+    %w[gs dr any].each do |game|
+      assert A.allowed_path?(community, "scripts/#{game}/foo.lic"), "registry.yaml must list scripts/#{game}"
+    end
+    responses = {
+      "https://y/index.json" => { scripts: %w[gs dr any].map { |g| { name: "foo", path: "scripts/#{g}/foo.lic", game: g, sha256: "x" } } }.to_json
+    }
+    got = A.from_manifest(community.dup.tap { |c| c.manifest = "https://y/index.json" }, "e" * 40, fake_fetch(responses), nil, {})
+    assert_equal %w[gs dr any], got.map { |e| e["game"] }
   end
 
   def test_raw_urls_encode_names

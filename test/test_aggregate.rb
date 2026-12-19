@@ -26,7 +26,7 @@ class TestAggregate < Minitest::Test
   SCRIPTS = { "id" => "scripts", "repo" => "eo/scripts", "branch" => "master", "path" => "scripts", "game" => "gs",
               "cross_game" => %w[go2], "trust" => "curated", "manifest" => "https://x/manifest.json" }.freeze
   COMMUNITY = { "id" => "community", "repo" => "eo/community-scripts", "branch" => "main", "path" => "scripts", "trust" => "community",
-                "manifest" => "https://y/index.json", "games" => { "gs" => "scripts/gs", "dr" => "scripts/dr" } }.freeze
+                "manifest" => "https://y/index.json", "games" => { "gs" => "scripts/gs", "dr" => "scripts/dr", "any" => "scripts/any" } }.freeze
 
   FOO = "=begin\n  author: A\n  game: Gemstone\n  version: 1.0\n=end\n"
   GO2 = "=begin\n  game: gemstone\n=end\n"
@@ -153,6 +153,24 @@ class TestAggregate < Minitest::Test
     assert_equal "dr", index["scripts"].first["game"]
   end
 
+  def test_community_any_directory_lists_a_script_for_both_games
+    responses = {
+      "https://api.github.com/repos/eo/community-scripts/commits/main" => { sha: "e" * 40 }.to_json,
+      "https://y/index.json" => { scripts: [{ name: "queen", path: "scripts/any/queen.lic", game: "any", sha256: "x" }] }.to_json
+    }
+    queen = build([COMMUNITY], responses).first["scripts"].first
+    assert_equal "any", queen["game"]
+    assert_equal "scripts/any/queen.lic", queen["path"]
+
+    tree_src = COMMUNITY.except("manifest")
+    responses = {
+      "https://api.github.com/repos/eo/community-scripts/commits/main" => { sha: "d" * 40 }.to_json,
+      "https://api.github.com/repos/eo/community-scripts/git/trees/#{'d' * 40}?recursive=1" => tree_json(["scripts/any/queen.lic", "s"]),
+      "https://raw.githubusercontent.com/eo/community-scripts/#{'d' * 40}/scripts/any/queen.lic" => "# game: gemstone\n"
+    }
+    assert_equal "any", build([tree_src], responses).first["scripts"].first["game"], "the any/ directory wins over the header"
+  end
+
   def test_unusable_manifest_fails_the_build
     responses = { "https://api.github.com/repos/eo/community-scripts/commits/main" => { sha: "d" * 40 }.to_json,
                   "https://y/index.json" => RuntimeError.new("GET https://y/index.json: 301") }
@@ -225,6 +243,7 @@ class TestAggregate < Minitest::Test
   def test_allowed_path
     src = A::Source.new(**COMMUNITY.transform_keys(&:to_sym))
     assert A.allowed_path?(src, "scripts/gs/foo.lic")
+    assert A.allowed_path?(src, "scripts/any/foo.lic")
     refute A.allowed_path?(src, "scripts/gs/sub/foo.lic")
     refute A.allowed_path?(src, "scripts/gs/../dr/foo.lic")
     refute A.allowed_path?(src, "other/foo.lic")

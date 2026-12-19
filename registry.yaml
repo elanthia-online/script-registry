@@ -49,3 +49,4 @@ sources:
     games:                       # per-game subdirectories
       gs: scripts/gs
       dr: scripts/dr
+      any: scripts/any           # scripts for both games
